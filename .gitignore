@@ -12,3 +12,13 @@ tools-ref.js
 tools-meta.js
 tools-age.js
 tools-shots.js
+
+android/keystore.properties
+android/local.properties
+android/app/build
+android/build
+android/.gradle
+*.jks
+*.keystore
+tools-preview.js
+tools-review.js

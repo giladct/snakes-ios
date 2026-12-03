@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>האם זה נחש צפע? חידון</title>
+<title>צפע או זעמן מטבעות? חידון</title>
 <meta name="description" content="חידון זיהוי: האם זה צפע (ארסי) או זעמן מטבעות (לא מסוכן)? שלושה חידונים של 18 שאלות מתמונות וסרטונים מהשטח.">
 <style>
   @font-face { font-family: "Heebo"; font-weight: 100 900; font-display: swap; src: url(fonts/heebo-he.woff2) format("woff2");
@@ -189,11 +189,30 @@ header.top .in { padding-bottom: 26px; }
 header.top h1, header.top.compact h1 { background: none; color: #fff; border: 0; border-radius: 0; box-shadow: none; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink); padding: 8px 14px 10px; }
 body { background: linear-gradient(rgba(234,247,217,.9), rgba(234,247,217,.9)), url(img/skin.jpg) center top / 460px; }
 header.top { background: url(img/skin.jpg) center / 420px auto; box-shadow: 0 6px 0 var(--ink); }
+
+/* טלפון לרוחב: בחידון התמונה מימין והפקדים משמאל, בלי גלילה בכל שאלה. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .wrap { max-width: 880px; }
+  header.top .in { padding: 6px 16px 14px; }
+  header.top h1, header.top.compact h1 { font-size: 1.6rem; padding: 2px 12px 4px; }
+  #qplay:not(.hidden) { display: grid; grid-template-columns: 1.25fr 1fr; column-gap: 18px; row-gap: 4px; align-content: start; }
+  #qplay > #qmedia { grid-column: 1; grid-row: 1 / span 7; height: max(200px, calc(100vh - 92px)); }
+  #qplay > :not(#qmedia) { grid-column: 2; }
+  .choices { grid-template-columns: 1fr; gap: 10px; margin-top: 6px; }
+  .choices button { padding: 10px 6px; }
+  #qnext { margin-top: 10px; }
+  .prog { margin: 2px 0 6px; }
+}
+
+/* מסך הבית: מסגרת ירוקה רק לכפתורים. תמונות, כותרת ופס הכותרת בלי מסגרת וצל קשיח. */
+body.home header.top { box-shadow: none; }
+body.home header.top h1 { -webkit-text-stroke: 0; paint-order: normal; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
+body.home .pair img, body.home .table .diff { border: 0; box-shadow: none; }
 </style>
 </head>
 <body>
 <header class="top" id="hdr"><div class="in">
-  <h1 id="ttl">האם זה נחש צפע?</h1>
+  <h1 id="ttl">צפע או זעמן מטבעות?</h1>
 </div></header>
 <div class="wrap">
 
@@ -317,6 +336,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', flush);
 function start(n) {
   cur = n;
+  Ads.interstitial(); // מודעת מסך מלא בכניסה לחידון (ברקע: לא חוסמת את הטעינה אם אין מודעה)
   run = Math.random().toString(36).slice(2, 10);
   track({ type: 'start', quiz: n + 1 }, true);
   const qz = QUIZZES[n];
@@ -390,14 +410,20 @@ function answer(a) {
   track({ type: 'answer', quiz: cur + 1, q: idx + 1, item: q.src.replace(/^.*\//, '').replace(/\.\w+$/, ''), ok: ok ? 1 : 0 });
   beep(ok);
   $('bViper').disabled = $('bZaaman').disabled = true;
-  (q.a === 'zefa' ? $('bViper') : $('bZaaman')).classList.add('right');
-  if (!ok) (a === 'zefa' ? $('bViper') : $('bZaaman')).classList.add('wrong');
+  // צובעים רק את הכפתור שנלחץ: ירוק אם צדקו, אדום אם טעו. התשובה הנכונה לא נחשפת.
+  (a === 'zefa' ? $('bViper') : $('bZaaman')).classList.add(ok ? 'right' : 'wrong');
   $('qscore').textContent = `ניקוד: ${score}`;
   $('qnext').textContent = idx === order.length - 1 ? 'לתוצאה ←' : 'הבא ←';
   $('qnext').classList.remove('hidden');
 }
 function next() {
   if (++idx < order.length) return show();
+  // לפני הציון: מודעת מסך מלא, ורק אחרי שנסגרה מציגים את התוצאה.
+  $('qnext').disabled = true;
+  Ads.interstitial().then(finish);
+}
+function finish() {
+  $('qnext').disabled = false;
   $('qplay').classList.add('hidden'); $('qend').classList.remove('hidden'); $('foot').classList.add('hidden');
   track({ type: 'finish', quiz: cur + 1, score }, true);
   $('qfinal').textContent = `${score} / ${order.length}`;
@@ -409,14 +435,81 @@ $('bViper').onclick = () => answer('zefa');
 $('bZaaman').onclick = () => answer('zaaman');
 $('qnext').onclick = next;
 $('qagain').onclick = () => start(cur);
-// כשהאפליקציה מאושרת בחנות: למלא את הכתובת, והכפתור יהפוך לפעיל ("דרגו אותנו באפסטור").
+// בתוך האפליקציה (Capacitor) כתובת הדף היא localhost, ולכן בודקים איפה רצים.
+const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const ANDROID = NATIVE ? CAP.getPlatform() === 'android' : /Android/i.test(navigator.userAgent);
+// פרסומות (AdMob): רק באפליקציה. באתר ובדפדפן כל הפונקציות כאן לא עושות כלום.
+// מזהי AdMob אמיתיים (אנדרואיד ואייפון). TESTING = true מציג מודעות בדיקה, וכדאי להפעיל אותו רק בבדיקות על מכשיר.
+const Ads = (() => {
+  const TESTING = false;
+  const IDS = ANDROID
+    ? { banner: 'ca-app-pub-9952727141505497/7372303413', inter: 'ca-app-pub-9952727141505497/9947155005' }
+    : { banner: 'ca-app-pub-9952727141505497/1401169314', inter: 'ca-app-pub-9952727141505497/5867650055' };
+  const MIN_GAP = 30000; // לא מציגים שתי מודעות מסך מלא בהפרש קטן מזה (למשל תוצאה ואז ישר חידון הבא)
+  const A = NATIVE ? (CAP.registerPlugin ? CAP.registerPlugin('AdMob') : CAP.Plugins && CAP.Plugins.AdMob) : null;
+  let ready = false, loaded = false, loading = false, last = 0, showed = false, wantBanner = false, bannerUp = false, done = null;
+  const pad = h => { document.body.style.paddingBottom = h ? `calc(${h + 8}px + env(safe-area-inset-bottom))` : ''; };
+  function load() {
+    if (!ready || loaded || loading) return;
+    loading = true;
+    A.prepareInterstitial({ adId: IDS.inter, isTesting: TESTING }).then(() => { loaded = true; }).catch(() => {}).finally(() => { loading = false; });
+  }
+  async function init() {
+    if (!A) return;
+    try {
+      A.addListener('interstitialAdShowed', () => { showed = true; });
+      A.addListener('interstitialAdDismissed', () => done && done(true));
+      A.addListener('interstitialAdFailedToShow', () => done && done(false));
+      A.addListener('bannerAdSizeChanged', s => { if (bannerUp) pad(s && s.height); });
+      // האפליקציה מיועדת לגילאי 16 ומעלה. הסכמה (UMP): הטופס מופיע רק במקומות שבהם נדרש. באייפון אחריו בקשת מעקב (ATT).
+      let c = await A.requestConsentInfo();
+      if (c.status === 'REQUIRED' && c.isConsentFormAvailable) c = await A.showConsentForm();
+      if (!ANDROID) { const t = await A.trackingAuthorizationStatus(); if (t.status === 'notDetermined') await A.requestTrackingAuthorization(); }
+      if (c.canRequestAds === false) return;
+      await A.initialize({ maxAdContentRating: 'General' });
+      ready = true;
+      load();
+      if (wantBanner) banner(true);
+    } catch (e) { /* בלי פרסומות */ }
+  }
+  // באנר בתחתית: מוצג כל עוד נמצאים בחידון.
+  async function banner(on) {
+    wantBanner = on;
+    if (!ready) return;
+    try {
+      if (on && !bannerUp) {
+        bannerUp = true;
+        await A.showBanner({ adId: IDS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: TESTING });
+        if (!wantBanner) banner(false);
+      } else if (!on && bannerUp) { bannerUp = false; pad(0); await A.removeBanner(); }
+    } catch (e) { bannerUp = false; pad(0); }
+  }
+  // מודעת מסך מלא. ההבטחה מסתיימת כשהמודעה נסגרה או כשאין מודעה להציג, ואף פעם לא נתקעת.
+  function interstitial() {
+    return new Promise(res => {
+      if (!ready || !loaded || Date.now() - last < MIN_GAP) { load(); return res(false); }
+      showed = false;
+      const t = setTimeout(() => { if (!showed && done) done(false); }, 4000);
+      done = ok => { done = null; clearTimeout(t); loaded = false; last = Date.now(); load(); res(ok); };
+      A.showInterstitial().catch(() => done && done(false));
+    });
+  }
+  return { init, banner, interstitial };
+})();
+const SITE_URL = 'https://giladct.github.io/snakes/';
+// דירוג: באייפון ובאתר מובילים לאפסטור. באנדרואיד הכפתור מוסתר עד שממלאים את PLAY_RATE_URL (אחרי העלייה ל-Production).
 const RATE_URL = 'https://apps.apple.com/app/id6830615948?action=write-review';
-if (RATE_URL) { const r = $('rate'); r.disabled = false; r.textContent = 'דרגו אותנו באפסטור'; r.onclick = () => window.open(RATE_URL, '_blank'); }
-const shareUrl = () => location.href.split('#')[0];
-const shareText = () => `קיבלתי ${score} מתוך ${order.length} בחידון "האם זה נחש צפע?" נסו גם אתם`;
+const PLAY_RATE_URL = 'https://play.google.com/store/apps/details?id=snakes.myapp';
+{
+  const r = $('rate'), url = ANDROID ? PLAY_RATE_URL : RATE_URL;
+  if (url) { r.disabled = false; r.textContent = ANDROID ? 'דרגו אותנו ב-Google Play' : 'דרגו אותנו באפסטור'; r.onclick = () => window.open(url, '_blank'); }
+  else if (ANDROID) r.remove();
+}
+const shareUrl = () => NATIVE || !/^https?:$/.test(location.protocol) ? SITE_URL : location.href.split('#')[0];
+const shareText = () => `קיבלתי ${score} מתוך ${order.length} בחידון "צפע או זעמן מטבעות?" נסו גם אתם`;
 $('share').onclick = async () => {
   try {
-    if (navigator.share) await navigator.share({ title: 'האם זה נחש צפע?', text: shareText(), url: shareUrl() });
+    if (navigator.share) await navigator.share({ title: 'צפע או זעמן מטבעות?', text: shareText(), url: shareUrl() });
     else { await navigator.clipboard.writeText(shareText() + ' ' + shareUrl()); $('share').textContent = 'הטקסט והקישור הועתקו'; }
   } catch (e) { /* המשתמש ביטל */ }
 };
@@ -433,7 +526,9 @@ function route() {
   $('quizview').classList.toggle('hidden', !play);
   $('foot').classList.toggle('hidden', pick);
   $('hdr').classList.toggle('compact', play);
-  $('ttl').textContent = play ? 'איזה נחש זה?' : 'האם זה נחש צפע?';
+  document.body.classList.toggle('home', !play && !pick);
+  Ads.banner(play);
+  $('ttl').textContent = play ? 'איזה נחש זה?' : 'צפע או זעמן מטבעות?';
   if (play) {
     start(n);
     const nx = $('qnextquiz'); nx.classList.toggle('hidden', n + 1 >= QUIZZES.length); nx.href = '#quiz' + (n + 2);
@@ -442,6 +537,7 @@ function route() {
   else window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
+Ads.init();
 route();
 
 </script>

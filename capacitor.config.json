@@ -1,6 +1,6 @@
 {
   "appId": "snakes.myapp",
-  "appName": "נחש צפע?",
+  "appName": "צפע או זעמן מטבעות?",
   "webDir": "www",
   "ios": {
     "contentInset": "automatic",
