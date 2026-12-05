@@ -462,10 +462,22 @@ const Ads = (() => {
       A.addListener('interstitialAdFailedToShow', () => done && done(false));
       A.addListener('bannerAdSizeChanged', s => { if (bannerUp) pad(s && s.height); });
       // האפליקציה מיועדת לגילאי 16 ומעלה. הסכמה (UMP): הטופס מופיע רק במקומות שבהם נדרש. באייפון אחריו בקשת מעקב (ATT).
-      let c = await A.requestConsentInfo();
-      if (c.status === 'REQUIRED' && c.isConsentFormAvailable) c = await A.showConsentForm();
-      if (!ANDROID) { const t = await A.trackingAuthorizationStatus(); if (t.status === 'notDetermined') await A.requestTrackingAuthorization(); }
-      if (c.canRequestAds === false) return;
+      // בקשת המעקב (ATT) רצה ראשונה ובנפרד, כדי שתופיע תמיד, גם אם בדיקת ההסכמה נכשלת או נתקעת (למשל בלי רשת).
+      // היא נשלחת רק כשהאפליקציה פעילה על המסך, אחרת iOS מדלג עליה בשקט.
+      if (!ANDROID) {
+        try {
+          if (document.visibilityState !== 'visible') await new Promise(r => document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && r()));
+          await new Promise(r => setTimeout(r, 1000));
+          const t = await A.trackingAuthorizationStatus();
+          if (t.status === 'notDetermined') await A.requestTrackingAuthorization();
+        } catch (e) { /* ממשיכים להסכמה */ }
+      }
+      let c = null;
+      try {
+        c = await A.requestConsentInfo();
+        if (c.status === 'REQUIRED' && c.isConsentFormAvailable) c = await A.showConsentForm();
+      } catch (e) { /* בלי הסכמה אין פרסומות */ }
+      if (!c || c.canRequestAds === false) return;
       await A.initialize({ maxAdContentRating: 'General' });
       ready = true;
       load();
