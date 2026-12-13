@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>צפע או זעמן מטבעות? חידון</title>
+<title>נחש צפע או זעמן חידון</title>
 <meta name="description" content="חידון זיהוי: האם זה צפע (ארסי) או זעמן מטבעות (לא מסוכן)? שלושה חידונים של 18 שאלות מתמונות וסרטונים מהשטח.">
 <style>
   @font-face { font-family: "Heebo"; font-weight: 100 900; font-display: swap; src: url(fonts/heebo-he.woff2) format("woff2");
@@ -212,7 +212,7 @@ body.home .pair img, body.home .table .diff { border: 0; box-shadow: none; }
 </head>
 <body>
 <header class="top" id="hdr"><div class="in">
-  <h1 id="ttl">צפע או זעמן מטבעות?</h1>
+  <h1 id="ttl">נחש צפע או זעמן</h1>
 </div></header>
 <div class="wrap">
 
@@ -518,10 +518,10 @@ const PLAY_RATE_URL = 'https://play.google.com/store/apps/details?id=snakes.myap
   else if (ANDROID) r.remove();
 }
 const shareUrl = () => NATIVE || !/^https?:$/.test(location.protocol) ? SITE_URL : location.href.split('#')[0];
-const shareText = () => `קיבלתי ${score} מתוך ${order.length} בחידון "צפע או זעמן מטבעות?" נסו גם אתם`;
+const shareText = () => `קיבלתי ${score} מתוך ${order.length} בחידון "נחש צפע או זעמן" נסו גם אתם`;
 $('share').onclick = async () => {
   try {
-    if (navigator.share) await navigator.share({ title: 'צפע או זעמן מטבעות?', text: shareText(), url: shareUrl() });
+    if (navigator.share) await navigator.share({ title: 'נחש צפע או זעמן', text: shareText(), url: shareUrl() });
     else { await navigator.clipboard.writeText(shareText() + ' ' + shareUrl()); $('share').textContent = 'הטקסט והקישור הועתקו'; }
   } catch (e) { /* המשתמש ביטל */ }
 };
@@ -540,7 +540,7 @@ function route() {
   $('hdr').classList.toggle('compact', play);
   document.body.classList.toggle('home', !play && !pick);
   Ads.banner(play);
-  $('ttl').textContent = play ? 'איזה נחש זה?' : 'צפע או זעמן מטבעות?';
+  $('ttl').textContent = play ? 'איזה נחש זה?' : 'נחש צפע או זעמן';
   if (play) {
     start(n);
     const nx = $('qnextquiz'); nx.classList.toggle('hidden', n + 1 >= QUIZZES.length); nx.href = '#quiz' + (n + 2);

@@ -1,7 +1,7 @@
 {
   "name": "snakes-ios",
   "version": "1.0.0",
-  "description": "צפע או זעמן מטבעות? - iOS wrapper (Capacitor) for https://giladct.github.io/snakes/",
+  "description": "נחש צפע או זעמן - iOS wrapper (Capacitor) for https://giladct.github.io/snakes/",
   "private": true,
   "scripts": {
     "sync-web": "node sync-web.js"
