@@ -445,7 +445,7 @@ const Ads = (() => {
   const IDS = ANDROID
     ? { banner: 'ca-app-pub-9952727141505497/7372303413', inter: 'ca-app-pub-9952727141505497/9947155005' }
     : { banner: 'ca-app-pub-9952727141505497/1401169314', inter: 'ca-app-pub-9952727141505497/5867650055' };
-  const MIN_GAP = 30000; // לא מציגים שתי מודעות מסך מלא בהפרש קטן מזה (למשל תוצאה ואז ישר חידון הבא)
+  const MIN_GAP = 0; // בלי מרווח: כל כניסה לחידון מציגה מודעה מסך מלא, אם כבר נטענה אחת
   const A = NATIVE ? (CAP.registerPlugin ? CAP.registerPlugin('AdMob') : CAP.Plugins && CAP.Plugins.AdMob) : null;
   let ready = false, loaded = false, loading = false, last = 0, showed = false, wantBanner = false, bannerUp = false, done = null;
   const pad = h => { document.body.style.paddingBottom = h ? `calc(${h + 8}px + env(safe-area-inset-bottom))` : ''; };
