@@ -472,12 +472,13 @@ const Ads = (() => {
           if (t.status === 'notDetermined') await A.requestTrackingAuthorization();
         } catch (e) { /* ממשיכים להסכמה */ }
       }
-      let c = null;
+      let c = null, consentErr = false;
       try {
         c = await A.requestConsentInfo();
         if (c.status === 'REQUIRED' && c.isConsentFormAvailable) c = await A.showConsentForm();
-      } catch (e) { /* בלי הסכמה אין פרסומות */ }
-      if (!c || c.canRequestAds === false) return;
+      } catch (e) { consentErr = true; /* תקלת הגדרה בצד AdMob (למשל חסרה הודעת הסכמה): ממשיכים, ה-SDK של גוגל מגביל בעצמו מודעות בלי הסכמה */ }
+      // סירוב מפורש של המשתמש עוצר מודעות. שגיאה טכנית לא עוצרת אותן.
+      if (!consentErr && (!c || c.canRequestAds === false)) return;
       await A.initialize({ maxAdContentRating: 'General' });
       ready = true;
       load();
