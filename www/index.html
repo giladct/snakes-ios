@@ -208,6 +208,13 @@ header.top { background: url(img/skin.jpg) center / 420px auto; box-shadow: 0 6p
 body.home header.top { box-shadow: none; }
 body.home header.top h1 { -webkit-text-stroke: 0; paint-order: normal; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
 body.home .pair img, body.home .table .diff { border: 0; box-shadow: none; }
+/* המתנה לפרסומת (רק באפליקציה) */
+.adwait { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--muted); font-weight: 700; font-size: 1.2rem; }
+/* פס "יש גם אפליקציה" (רק באתר, בטלפון) */
+.getapp { display: flex; align-items: center; gap: 10px; background: var(--yellow); color: #1a2b22; padding: 8px 12px; font-weight: 700; font-size: .95rem; }
+.getapp span { flex: 1; }
+.getapp a { background: #1a2b22; color: #f4f1ea; text-decoration: none; padding: 6px 12px; white-space: nowrap; }
+.getapp button { background: none; border: 0; color: #1a2b22; font-size: 1.3rem; line-height: 1; padding: 0 4px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -445,9 +452,24 @@ const Ads = (() => {
   const IDS = ANDROID
     ? { banner: 'ca-app-pub-9952727141505497/7372303413', inter: 'ca-app-pub-9952727141505497/9947155005' }
     : { banner: 'ca-app-pub-9952727141505497/1401169314', inter: 'ca-app-pub-9952727141505497/5867650055' };
-  const MIN_GAP = 0; // בלי מרווח: כל כניסה לחידון מציגה מודעה מסך מלא, אם כבר נטענה אחת
+  // אין שתי מודעות מסך מלא ברצף (למשל בסוף חידון ואז מיד בכניסה לחידון הבא). גוגל אוסרת את זה, וזה מבריח משתמשים.
+  const MIN_GAP = 60000;
   const A = NATIVE ? (CAP.registerPlugin ? CAP.registerPlugin('AdMob') : CAP.Plugins && CAP.Plugins.AdMob) : null;
-  let ready = false, loaded = false, loading = false, last = 0, showed = false, wantBanner = false, bannerUp = false, done = null;
+  let ready = false, initing = false, loaded = false, loading = false, last = 0, showed = false, wantBanner = false, bannerUp = false, done = null;
+  let veil = null; // מסך "רגע..." בזמן ההמתנה למודעה, כדי שלא ילחצו על החידון מתחתיה
+  const setVeil = on => {
+    if (on && !veil) { veil = document.createElement('div'); veil.className = 'adwait'; veil.textContent = 'רגע…'; document.body.append(veil); }
+    else if (!on && veil) { veil.remove(); veil = null; }
+  };
+  // מחכה עד ms מילישניות שהמודעה תיטען (גם אם האתחול עוד רץ). חוזר מיד אם אין סיכוי למודעה.
+  async function waitLoaded(ms) {
+    const end = Date.now() + ms; let tried = false;
+    while (!loaded && Date.now() < end) {
+      if (ready && !loading) { if (tried) return; load(); tried = true; }
+      else if (!ready && !initing) return;
+      await new Promise(r => setTimeout(r, 150));
+    }
+  }
   const pad = h => { document.body.style.paddingBottom = h ? `calc(${h + 8}px + env(safe-area-inset-bottom))` : ''; };
   function load() {
     if (!ready || loaded || loading) return;
@@ -456,6 +478,7 @@ const Ads = (() => {
   }
   async function init() {
     if (!A) return;
+    initing = true;
     try {
       A.addListener('interstitialAdShowed', () => { showed = true; });
       A.addListener('interstitialAdDismissed', () => done && done(true));
@@ -484,6 +507,7 @@ const Ads = (() => {
       load();
       if (wantBanner) banner(true);
     } catch (e) { /* בלי פרסומות */ }
+    finally { initing = false; }
   }
   // באנר בתחתית: מוצג כל עוד נמצאים בחידון.
   async function banner(on) {
@@ -497,13 +521,16 @@ const Ads = (() => {
       } else if (!on && bannerUp) { bannerUp = false; pad(0); await A.removeBanner(); }
     } catch (e) { bannerUp = false; pad(0); }
   }
-  // מודעת מסך מלא. ההבטחה מסתיימת כשהמודעה נסגרה או כשאין מודעה להציג, ואף פעם לא נתקעת.
-  function interstitial() {
+  // מודעת מסך מלא. אם עוד לא נטענה, מחכים עד 3 שניות מאחורי מסך "רגע...".
+  // ההבטחה מסתיימת כשהמודעה נסגרה או כשאין מודעה להציג, ואף פעם לא נתקעת.
+  async function interstitial() {
+    if (!A || Date.now() - last < MIN_GAP) { if (ready) load(); return false; }
+    if (!loaded) { setVeil(true); await waitLoaded(3000); }
+    if (!ready || !loaded) { setVeil(false); return false; }
     return new Promise(res => {
-      if (!ready || !loaded || Date.now() - last < MIN_GAP) { load(); return res(false); }
       showed = false;
       const t = setTimeout(() => { if (!showed && done) done(false); }, 4000);
-      done = ok => { done = null; clearTimeout(t); loaded = false; last = Date.now(); load(); res(ok); };
+      done = ok => { done = null; clearTimeout(t); setVeil(false); loaded = false; last = Date.now(); load(); res(ok); };
       A.showInterstitial().catch(() => done && done(false));
     });
   }
@@ -518,7 +545,23 @@ const PLAY_RATE_URL = 'https://play.google.com/store/apps/details?id=snakes.myap
   if (url) { r.disabled = false; r.textContent = ANDROID ? 'דרגו אותנו ב-Google Play' : 'דרגו אותנו באפסטור'; r.onclick = () => window.open(url, '_blank'); }
   else if (ANDROID) r.remove();
 }
-const shareUrl = () => NATIVE || !/^https?:$/.test(location.protocol) ? SITE_URL : location.href.split('#')[0];
+// קישור השיתוף מוביל ל-app.html: בטלפון הוא שולח ישר לחנות המתאימה (שם יש פרסומות), ובמחשב לאתר.
+const shareUrl = () => SITE_URL + 'app.html';
+// באתר, בטלפון: פס עליון שמזמין להוריד את האפליקציה. אפשר לסגור אותו, והסגירה נשמרת.
+{
+  const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const url = ANDROID ? PLAY_RATE_URL : IOS ? 'https://apps.apple.com/app/id6830615948' : '';
+  let off = false; try { off = localStorage.getItem('getapp') === 'off'; } catch (e) {}
+  if (!NATIVE && url && !off) {
+    const bar = document.createElement('div'); bar.className = 'getapp';
+    const t = document.createElement('span'); t.textContent = 'יש גם אפליקציה, בחינם';
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'להורדה';
+    a.onclick = () => track({ type: 'getapp' }, true);
+    const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'סגירה'); x.textContent = '×';
+    x.onclick = () => { bar.remove(); try { localStorage.setItem('getapp', 'off'); } catch (e) {} };
+    bar.append(t, a, x); $('hdr').after(bar);
+  }
+}
 const shareText = () => `קיבלתי ${score} מתוך ${order.length} בחידון "נחש צפע או זעמן" נסו גם אתם`;
 $('share').onclick = async () => {
   try {
