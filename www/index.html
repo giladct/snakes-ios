@@ -219,6 +219,7 @@ body.home .pair img, body.home .table .diff { border: 0; box-shadow: none; }
 </head>
 <body>
 <header class="top" id="hdr"><div class="in">
+  <a class="back hidden" id="qexit" href="#">→ לדף הבית</a>
   <h1 id="ttl">נחש צפע או זעמן</h1>
 </div></header>
 <div class="wrap">
@@ -230,7 +231,8 @@ body.home .pair img, body.home .table .diff { border: 0; box-shadow: none; }
     <figure><img src="img/zefa1-jpg.jpg" alt="צפע"><figcaption>צפע</figcaption></figure>
     <figure><img src="img/hero-zaaman.jpg" alt="זעמן מטבעות"><figcaption>זעמן מטבעות</figcaption></figure>
   </div>
-  <a class="next go" href="#quiz">ישר לחידון ←</a>
+  <a class="next go hidden" id="resume" href="#quiz"></a>
+  <a class="next go" id="toquiz" href="#quiz">ישר לחידון ←</a>
   <a class="next go alt" href="#guide">למדו עוד על ההבדלים ↓</a>
 </div>
 <h2 id="guide" style="scroll-margin-top:0">טבלת הבדלים</h2>
@@ -341,12 +343,30 @@ function track(ev, now) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 window.addEventListener('pagehide', flush);
-function start(n) {
+// התקדמות שמורה בכל חידון, כדי שמי שיוצא באמצע (לדף הבית או לטבלת ההבדלים) ימשיך מאותה שאלה.
+// נשמר: סדר השאלות, השאלה הבאה והניקוד. נמחק כשמגיעים לתוצאה.
+function progAll() { try { return JSON.parse(localStorage.getItem('prog') || '{}') || {}; } catch (e) { return {}; } }
+function progGet(n) { const p = progAll()[n]; return p && Array.isArray(p.order) && p.order.length && p.idx > 0 ? p : null; }
+function progSet(n, v) { try { const p = progAll(); if (v) p[n] = v; else delete p[n]; localStorage.setItem('prog', JSON.stringify(p)); } catch (e) {} }
+function progSave() { progSet(cur, { order, idx: answered ? idx + 1 : idx, score, run, t: Date.now() }); }
+// fresh = להתחיל מחדש גם אם יש התקדמות שמורה (כפתור "שוב").
+function start(n, fresh) {
   cur = n;
-  Ads.interstitial(); // מודעת מסך מלא בכניסה לחידון (ברקע: לא חוסמת את הטעינה אם אין מודעה)
+  const qz = QUIZZES[n], sv = fresh ? null : progGet(n);
+  $('qname').textContent = qz.name;
+  $('foot').classList.remove('hidden');
+  $('qend').classList.add('hidden'); $('qplay').classList.remove('hidden');
+  // מודעת מסך מלא בכל כניסה לחידון, גם כשחוזרים להמשיך חידון שהתחילו (ואז גם אם הייתה מודעה ממש לפני).
+  Ads.interstitial(!!sv);
+  if (sv) {
+    order = sv.order; idx = Math.min(sv.idx, order.length); score = sv.score || 0; run = sv.run || Math.random().toString(36).slice(2, 10);
+    track({ type: 'resume', quiz: n + 1, q: idx + 1 }, true);
+    if (idx >= order.length) { idx = order.length - 1; answered = true; return finish(); }
+    return show();
+  }
+  if (fresh) progSet(n, null);
   run = Math.random().toString(36).slice(2, 10);
   track({ type: 'start', quiz: n + 1 }, true);
-  const qz = QUIZZES[n];
   const pics = shuffle(qz.pics.map(f => ({ src: 'img/' + f + '.jpg', a: ans(f) })));
   const vids = shuffle(qz.vids.map(v => ({ src: 'video/' + v + '.mp4', video: true, a: ans(v) })));
   const total = pics.length + vids.length;
@@ -354,9 +374,6 @@ function start(n) {
   order = [];
   for (let i = 0, p = 0, v = 0; i < total; i++) order.push(slots.has(i) ? vids[v++] : pics[p++]);
   idx = 0; score = 0;
-  $('qname').textContent = qz.name;
-  $('foot').classList.remove('hidden');
-  $('qend').classList.add('hidden'); $('qplay').classList.remove('hidden');
   show();
 }
 function show() {
@@ -385,6 +402,7 @@ function show() {
   }
   $('qnext').classList.add('hidden');
   [$('bViper'), $('bZaaman')].forEach(b => { b.disabled = false; b.className = ''; });
+  progSave();
 }
 let actx, soundOn = true;
 try { soundOn = localStorage.getItem('snd') !== '0'; } catch (e) {}
@@ -420,6 +438,7 @@ function answer(a) {
   // צובעים רק את הכפתור שנלחץ: ירוק אם צדקו, אדום אם טעו. התשובה הנכונה לא נחשפת.
   (a === 'zefa' ? $('bViper') : $('bZaaman')).classList.add(ok ? 'right' : 'wrong');
   $('qscore').textContent = `ניקוד: ${score}`;
+  progSave();
   $('qnext').textContent = idx === order.length - 1 ? 'לתוצאה ←' : 'הבא ←';
   $('qnext').classList.remove('hidden');
 }
@@ -430,6 +449,7 @@ function next() {
   Ads.interstitial().then(finish);
 }
 function finish() {
+  progSet(cur, null);
   $('qnext').disabled = false;
   $('qplay').classList.add('hidden'); $('qend').classList.remove('hidden'); $('foot').classList.add('hidden');
   track({ type: 'finish', quiz: cur + 1, score }, true);
@@ -441,7 +461,7 @@ function finish() {
 $('bViper').onclick = () => answer('zefa');
 $('bZaaman').onclick = () => answer('zaaman');
 $('qnext').onclick = next;
-$('qagain').onclick = () => start(cur);
+$('qagain').onclick = () => start(cur, true);
 // בתוך האפליקציה (Capacitor) כתובת הדף היא localhost, ולכן בודקים איפה רצים.
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
 const ANDROID = NATIVE ? CAP.getPlatform() === 'android' : /Android/i.test(navigator.userAgent);
@@ -523,8 +543,9 @@ const Ads = (() => {
   }
   // מודעת מסך מלא. אם עוד לא נטענה, מחכים עד 3 שניות מאחורי מסך "רגע...".
   // ההבטחה מסתיימת כשהמודעה נסגרה או כשאין מודעה להציג, ואף פעם לא נתקעת.
-  async function interstitial() {
-    if (!A || Date.now() - last < MIN_GAP) { if (ready) load(); return false; }
+  // force = להציג גם אם הייתה מודעה לפני פחות מדקה (חזרה לחידון שהתחילו).
+  async function interstitial(force) {
+    if (!A || (!force && Date.now() - last < MIN_GAP)) { if (ready) load(); return false; }
     if (!loaded) { setVeil(true); await waitLoaded(3000); }
     if (!ready || !loaded) { setVeil(false); return false; }
     return new Promise(res => {
@@ -569,12 +590,22 @@ $('share').onclick = async () => {
     else { await navigator.clipboard.writeText(shareText() + ' ' + shareUrl()); $('share').textContent = 'הטקסט והקישור הועתקו'; }
   } catch (e) { /* המשתמש ביטל */ }
 };
-$('picks').replaceChildren(...QUIZZES.map((qz, i) => {
-  const a = document.createElement('a'); a.className = 'pick'; a.href = '#quiz' + (i + 1);
-  const t = document.createElement('strong'); t.textContent = qz.name;
-  const d = document.createElement('span'); d.textContent = `${qz.pics.length + qz.vids.length} שאלות`;
-  a.append(t, d); return a;
-}));
+// רשימת החידונים, וכפתור "להמשיך" בדף הבית לחידון האחרון שעזבו באמצע. מתעדכנים בכל מעבר מסך.
+function renderPicks() {
+  $('picks').replaceChildren(...QUIZZES.map((qz, i) => {
+    const sv = progGet(i), a = document.createElement('a'); a.className = 'pick'; a.href = '#quiz' + (i + 1);
+    const t = document.createElement('strong'); t.textContent = qz.name;
+    const d = document.createElement('span');
+    d.textContent = sv ? `להמשיך משאלה ${Math.min(sv.idx + 1, sv.order.length)} מתוך ${sv.order.length}` : `${qz.pics.length + qz.vids.length} שאלות`;
+    a.append(t, d); return a;
+  }));
+  const all = progAll();
+  const last = Object.keys(all).map(Number).filter(i => i < QUIZZES.length && progGet(i)).sort((x, y) => (all[y].t || 0) - (all[x].t || 0))[0];
+  const r = $('resume');
+  r.classList.toggle('hidden', last === undefined);
+  $('toquiz').classList.toggle('alt', last !== undefined);
+  if (last !== undefined) { const sv = progGet(last); r.href = '#quiz' + (last + 1); r.textContent = `להמשיך ${QUIZZES[last].name} (שאלה ${Math.min(sv.idx + 1, sv.order.length)})`; }
+}
 function route() {
   const h = location.hash, m = h.match(/^#quiz(\d+)$/), n = m ? +m[1] - 1 : -1, play = n >= 0 && n < QUIZZES.length, pick = h === '#quiz' || (m && !play);
   $('introview').classList.toggle('hidden', play || pick);
@@ -584,6 +615,8 @@ function route() {
   $('hdr').classList.toggle('compact', play);
   document.body.classList.toggle('home', !play && !pick);
   Ads.banner(play);
+  $('qexit').classList.toggle('hidden', !play);
+  if (!play) renderPicks();
   $('ttl').textContent = play ? 'איזה נחש זה?' : 'נחש צפע או זעמן';
   if (play) {
     start(n);
